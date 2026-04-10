@@ -28,6 +28,8 @@ export interface Goals {
 
 const storage = {
   async loadAllData(): Promise<Record<string, DayEntry>> {
+    if (!supabase) return {};
+
     const { data: entries, error } = await supabase
       .from('daily_entries')
       .select('*, meals(*)');
@@ -57,6 +59,8 @@ const storage = {
   },
 
   async loadGoals(): Promise<Goals | null> {
+    if (!supabase) return null;
+
     const { data, error } = await supabase
       .from('goals')
       .select('*')
@@ -74,12 +78,14 @@ const storage = {
   },
 
   async ensureDay(date: string): Promise<void> {
+    if (!supabase) return;
     await supabase
       .from('daily_entries')
       .upsert({ date }, { onConflict: 'date', ignoreDuplicates: true });
   },
 
   async upsertDay(date: string, fields: Partial<{ gym: boolean | null; gym_note: string; steps: number; weight: number | null }>): Promise<void> {
+    if (!supabase) return;
     const { error } = await supabase
       .from('daily_entries')
       .upsert({ date, ...fields }, { onConflict: 'date' });
@@ -87,6 +93,7 @@ const storage = {
   },
 
   async addMeal(date: string, meal: Meal): Promise<void> {
+    if (!supabase) return;
     await this.ensureDay(date);
     const { error } = await supabase
       .from('meals')
@@ -104,6 +111,7 @@ const storage = {
   },
 
   async updateMeal(meal: Meal): Promise<void> {
+    if (!supabase) return;
     const { error } = await supabase
       .from('meals')
       .update({
@@ -119,6 +127,7 @@ const storage = {
   },
 
   async deleteMeal(id: number): Promise<void> {
+    if (!supabase) return;
     const { error } = await supabase
       .from('meals')
       .delete()
@@ -127,6 +136,7 @@ const storage = {
   },
 
   async saveGoals(goals: Goals): Promise<void> {
+    if (!supabase) return;
     const { error } = await supabase
       .from('goals')
       .upsert({ id: 1, ...goals }, { onConflict: 'id' });
@@ -134,6 +144,7 @@ const storage = {
   },
 
   async deleteAllData(): Promise<void> {
+    if (!supabase) return;
     await supabase.from('meals').delete().neq('id', 0);
     await supabase.from('daily_entries').delete().neq('date', '');
     await supabase.from('goals').delete().eq('id', 1);
