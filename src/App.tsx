@@ -81,6 +81,7 @@ export default function App() {
   const [editingMeal, setEditingMeal] = useState(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState("");
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(""), 2000); };
@@ -88,6 +89,12 @@ export default function App() {
   // Load from Supabase
   useEffect(() => {
     (async () => {
+      if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY) {
+        setError("Supabase configuration is missing. Please check your environment variables.");
+        setLoading(false);
+        return;
+      }
+
       try {
         const [allData, savedGoals] = await Promise.all([
           storage.loadAllData(),
@@ -101,7 +108,10 @@ export default function App() {
         if (savedGoals) {
           setGoals(savedGoals); setGoalsForm(savedGoals);
         }
-      } catch(e) { console.error("Failed to load data:", e); }
+      } catch(e) { 
+        console.error("Failed to load data:", e); 
+        setError("Failed to load data from Supabase. Make sure your database tables are set up correctly.");
+      }
       setLoading(false);
     })();
   }, []);
@@ -222,8 +232,21 @@ export default function App() {
   ];
 
   if (loading) return (
-    <div style={{ ...s.app, display:"flex", alignItems:"center", justifyContent:"center", minHeight:"100vh" }}>
-      <div style={{ color:"#555", fontSize:14 }}>Loading...</div>
+    <div style={{ ...s.app, display:"flex", alignItems:"center", justifyContent:"center", minHeight:"100vh", background:"#0f0f0f" }}>
+      <div style={{ color:"#555", fontSize:14 }}>Loading tracker...</div>
+    </div>
+  );
+
+  if (error) return (
+    <div style={{ ...s.app, display:"flex", alignItems:"center", justifyContent:"center", minHeight:"100vh", background:"#0f0f0f", padding:20, textAlign:"center" }}>
+      <div>
+        <div style={{ fontSize:40, marginBottom:20 }}>⚠️</div>
+        <div style={{ color:"#f87171", fontSize:16, fontWeight:600, marginBottom:10 }}>Connection Error</div>
+        <div style={{ color:"#888", fontSize:14, lineHeight:1.5 }}>{error}</div>
+        <button style={{ ...s.btn("#252525"), color:"#fff", marginTop:20, width:"auto", padding:"10px 20px" }} onClick={() => window.location.reload()}>
+          Try Again
+        </button>
+      </div>
     </div>
   );
 
