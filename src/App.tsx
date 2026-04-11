@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts";
 import storage from "./storage";
+import { supabase } from "./supabaseClient";
+import Auth from "./Auth";
+import { Session } from "@supabase/supabase-js";
 
 const DEFAULT_GOALS = { calories: 1850, protein: 135, carbs: 180, fat: 60, steps: 8000 };
 const MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snack", "Other"];
@@ -83,11 +86,38 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState("");
+  const [session, setSession] = useState<Session | null>(null);
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(""), 2000); };
 
+  // Auth Listener
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      if (!session) setLoading(false);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      if (!session) {
+        setData({});
+        setGoals(DEFAULT_GOALS);
+        setGymNote(""); 
+        setStepsInput(""); 
+        setWeightInput("");
+        setGoalsForm(DEFAULT_GOALS);
+        setLoading(false);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
   // Load from Supabase
   useEffect(() => {
+    if (!session) return;
+    setLoading(true);
+
     (async () => {
       if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY) {
         setError("Supabase configuration is missing. Please check your environment variables.");
@@ -100,13 +130,25 @@ export default function App() {
           storage.loadAllData(),
           storage.loadGoals(),
         ]);
-        if (allData && Object.keys(allData).length > 0) {
-          setData(allData);
-          const t = allData[getTodayKey()];
-          if (t) { setGymNote(t.gymNote||""); setStepsInput(t.steps||""); setWeightInput(t.weight||""); }
+        
+        setData(allData || {});
+        const t = (allData || {})[getTodayKey()];
+        if (t) { 
+          setGymNote(t.gymNote||""); 
+          setStepsInput(t.steps||""); 
+          setWeightInput(t.weight||""); 
+        } else {
+          setGymNote(""); 
+          setStepsInput(""); 
+          setWeightInput("");
         }
+
         if (savedGoals) {
-          setGoals(savedGoals); setGoalsForm(savedGoals);
+          setGoals(savedGoals); 
+          setGoalsForm(savedGoals);
+        } else {
+          setGoals(DEFAULT_GOALS);
+          setGoalsForm(DEFAULT_GOALS);
         }
       } catch(e) { 
         console.error("Failed to load data:", e); 
@@ -114,7 +156,7 @@ export default function App() {
       }
       setLoading(false);
     })();
-  }, []);
+  }, [session]);
 
   const persistGoals = useCallback(async (ng) => {
     setGoals(ng);
@@ -249,6 +291,8 @@ export default function App() {
       </div>
     </div>
   );
+
+  if (!session) return <Auth />;
 
   return (
     <div style={s.app}>
@@ -582,6 +626,8 @@ export default function App() {
           </div>
           <div style={s.card}>
             <div style={s.h2}>Danger Zone</div>
+            <p style={{fontSize:12,color:"#555",marginTop:0,marginBottom:12}}>Account: {session?.user?.email}</p>
+            <button style={{...s.btn("transparent"),marginBottom:12}} onClick={() => supabase.auth.signOut()}>Sign Out</button>
             <p style={{fontSize:12,color:"#555",marginTop:0,marginBottom:12}}>This will permanently delete all your logged meals, gym sessions, and body weight data.</p>
             {!confirmReset ? (
               <button style={s.btn("#f87171")} onClick={()=>setConfirmReset(true)}>🗑 Reset All Data</button>

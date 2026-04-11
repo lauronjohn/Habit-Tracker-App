@@ -27,10 +27,19 @@ export interface Goals {
 }
 
 const storage = {
+  async getUser() {
+    const { data: { user } } = await supabase.auth.getUser();
+    return user;
+  },
+
   async loadAllData(): Promise<Record<string, DayEntry>> {
+    const user = await this.getUser();
+    if (!user) return {};
+
     const { data: entries, error } = await supabase
       .from('daily_entries')
-      .select('*, meals(*)');
+      .select('*, meals(*)')
+      .eq('user_id', user.id);
 
     if (error) throw error;
     if (!entries) return {};
@@ -57,10 +66,13 @@ const storage = {
   },
 
   async loadGoals(): Promise<Goals | null> {
+    const user = await this.getUser();
+    if (!user) return null;
+
     const { data, error } = await supabase
       .from('goals')
       .select('*')
-      .eq('id', 1)
+      .eq('user_id', user.id)
       .single();
 
     if (error || !data) return null;
@@ -74,24 +86,31 @@ const storage = {
   },
 
   async ensureDay(date: string): Promise<void> {
+    const user = await this.getUser();
+    if (!user) return;
     await supabase
       .from('daily_entries')
-      .upsert({ date }, { onConflict: 'date', ignoreDuplicates: true });
+      .upsert({ date, user_id: user.id }, { onConflict: 'date,user_id', ignoreDuplicates: true });
   },
 
   async upsertDay(date: string, fields: Partial<{ gym: boolean | null; gym_note: string; steps: number; weight: number | null }>): Promise<void> {
+    const user = await this.getUser();
+    if (!user) return;
     const { error } = await supabase
       .from('daily_entries')
-      .upsert({ date, ...fields }, { onConflict: 'date' });
+      .upsert({ date, user_id: user.id, ...fields }, { onConflict: 'date,user_id' });
     if (error) throw error;
   },
 
   async addMeal(date: string, meal: Meal): Promise<void> {
+    const user = await this.getUser();
+    if (!user) return;
     await this.ensureDay(date);
     const { error } = await supabase
       .from('meals')
       .insert({
         id: meal.id,
+        user_id: user.id,
         entry_date: date,
         type: meal.type,
         name: meal.name,
@@ -104,6 +123,8 @@ const storage = {
   },
 
   async updateMeal(meal: Meal): Promise<void> {
+    const user = await this.getUser();
+    if (!user) return;
     const { error } = await supabase
       .from('meals')
       .update({
@@ -114,29 +135,37 @@ const storage = {
         carbs: Number(meal.carbs) || 0,
         fat: Number(meal.fat) || 0,
       })
-      .eq('id', meal.id);
+      .eq('id', meal.id)
+      .eq('user_id', user.id);
     if (error) throw error;
   },
 
   async deleteMeal(id: number): Promise<void> {
+    const user = await this.getUser();
+    if (!user) return;
     const { error } = await supabase
       .from('meals')
       .delete()
-      .eq('id', id);
+      .eq('id', id)
+      .eq('user_id', user.id);
     if (error) throw error;
   },
 
   async saveGoals(goals: Goals): Promise<void> {
+    const user = await this.getUser();
+    if (!user) return;
     const { error } = await supabase
       .from('goals')
-      .upsert({ id: 1, ...goals }, { onConflict: 'id' });
+      .upsert({ user_id: user.id, ...goals }, { onConflict: 'user_id' });
     if (error) throw error;
   },
 
   async deleteAllData(): Promise<void> {
-    await supabase.from('meals').delete().neq('id', 0);
-    await supabase.from('daily_entries').delete().neq('date', '');
-    await supabase.from('goals').delete().eq('id', 1);
+    const user = await this.getUser();
+    if (!user) return;
+    await supabase.from('meals').delete().eq('user_id', user.id);
+    await supabase.from('daily_entries').delete().eq('user_id', user.id);
+    await supabase.from('goals').delete().eq('user_id', user.id);
   },
 };
 
